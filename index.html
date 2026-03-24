@@ -1,0 +1,811 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Operação Shopee — Hub</title>
+<link href="https://fonts.googleapis.com/css2?family=Syne:wght@400;600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<style>
+  :root {
+    --bg: #0a0a0f;
+    --surface: #12121a;
+    --surface2: #1a1a26;
+    --border: #2a2a3a;
+    --orange: #ff6b35;
+    --orange2: #ff9a5c;
+    --green: #00e5a0;
+    --red: #ff4757;
+    --blue: #4facfe;
+    --yellow: #ffd32a;
+    --text: #f0f0f8;
+    --muted: #7070a0;
+    --font: 'Syne', sans-serif;
+    --mono: 'JetBrains Mono', monospace;
+  }
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body { background: var(--bg); color: var(--text); font-family: var(--font); min-height: 100vh; overflow-x: hidden; }
+  body::before {
+    content: '';
+    position: fixed; inset: 0;
+    background: radial-gradient(ellipse at 20% 20%, rgba(255,107,53,0.06) 0%, transparent 50%),
+                radial-gradient(ellipse at 80% 80%, rgba(79,172,254,0.05) 0%, transparent 50%);
+    pointer-events: none; z-index: 0;
+  }
+  .wrapper { position: relative; z-index: 1; max-width: 1400px; margin: 0 auto; padding: 24px; }
+
+  /* LOADER */
+  #loader {
+    position: fixed; inset: 0; background: var(--bg);
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    z-index: 999; gap: 16px;
+  }
+  .loader-icon { font-size: 48px; animation: pulse 1s infinite; }
+  .loader-text { font-family: var(--mono); font-size: 13px; color: var(--muted); }
+  @keyframes pulse { 0%,100%{transform:scale(1);opacity:1} 50%{transform:scale(1.1);opacity:0.7} }
+  .loader-bar { width: 200px; height: 3px; background: var(--surface2); border-radius: 2px; overflow: hidden; }
+  .loader-fill { height: 100%; background: var(--orange); border-radius: 2px; animation: load 1.5s ease infinite; }
+  @keyframes load { 0%{width:0%} 100%{width:100%} }
+
+  /* TOAST */
+  #toast {
+    position: fixed; bottom: 24px; right: 24px;
+    background: var(--surface); border: 1px solid var(--border);
+    border-radius: 10px; padding: 12px 18px;
+    font-size: 13px; font-family: var(--mono);
+    z-index: 998; display: none;
+    box-shadow: 0 8px 24px rgba(0,0,0,0.4);
+  }
+  #toast.show { display: flex; align-items: center; gap: 8px; animation: fadeIn 0.3s ease; }
+  #toast.ok { border-color: var(--green); color: var(--green); }
+  #toast.err { border-color: var(--red); color: var(--red); }
+
+  header {
+    display: flex; align-items: center; justify-content: space-between;
+    margin-bottom: 32px; padding-bottom: 20px; border-bottom: 1px solid var(--border);
+  }
+  .logo { display: flex; align-items: center; gap: 14px; }
+  .logo-icon {
+    width: 44px; height: 44px; background: var(--orange); border-radius: 10px;
+    display: flex; align-items: center; justify-content: center; font-size: 22px;
+    box-shadow: 0 0 20px rgba(255,107,53,0.4);
+  }
+  .logo h1 { font-size: 20px; font-weight: 800; letter-spacing: -0.5px; }
+  .logo span { display: block; font-size: 11px; color: var(--muted); font-family: var(--mono); letter-spacing: 1px; }
+  .header-right { display: flex; align-items: center; gap: 10px; }
+  .date-badge {
+    background: var(--surface2); border: 1px solid var(--border);
+    border-radius: 8px; padding: 8px 14px; font-family: var(--mono); font-size: 12px; color: var(--muted);
+  }
+  .sync-btn {
+    background: var(--surface2); border: 1px solid var(--border);
+    border-radius: 8px; padding: 8px 14px; font-family: var(--mono); font-size: 12px;
+    color: var(--muted); cursor: pointer; display: flex; align-items: center; gap: 6px;
+    transition: all 0.2s;
+  }
+  .sync-btn:hover { border-color: var(--orange); color: var(--orange); }
+  .spinning { animation: spin 1s linear infinite; }
+  @keyframes spin { from{transform:rotate(0deg)} to{transform:rotate(360deg)} }
+
+  .tabs {
+    display: flex; gap: 4px; margin-bottom: 28px;
+    background: var(--surface); border: 1px solid var(--border);
+    border-radius: 12px; padding: 5px; width: fit-content;
+    flex-wrap: wrap;
+  }
+  .tab {
+    padding: 9px 20px; border-radius: 8px; cursor: pointer;
+    font-size: 13px; font-weight: 600; color: var(--muted);
+    border: none; background: transparent; transition: all 0.2s;
+    font-family: var(--font); letter-spacing: 0.2px;
+  }
+  .tab.active { background: var(--orange); color: white; box-shadow: 0 0 12px rgba(255,107,53,0.35); }
+  .tab:hover:not(.active) { color: var(--text); background: var(--surface2); }
+
+  .panel { display: none; }
+  .panel.active { display: block; animation: fadeIn 0.3s ease; }
+  @keyframes fadeIn { from{opacity:0;transform:translateY(12px)} to{opacity:1;transform:translateY(0)} }
+
+  .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 16px; margin-bottom: 28px; }
+  .card {
+    background: var(--surface); border: 1px solid var(--border);
+    border-radius: 14px; padding: 20px; position: relative; overflow: hidden;
+    transition: transform 0.2s, border-color 0.2s;
+  }
+  .card:hover { transform: translateY(-2px); border-color: rgba(255,107,53,0.3); }
+  .card::after { content: ''; position: absolute; top: 0; left: 0; right: 0; height: 2px; }
+  .card.orange::after { background: linear-gradient(90deg, var(--orange), var(--orange2)); }
+  .card.green::after { background: var(--green); }
+  .card.blue::after { background: var(--blue); }
+  .card.red::after { background: var(--red); }
+  .card.yellow::after { background: var(--yellow); }
+  .card-label { font-size: 11px; font-family: var(--mono); color: var(--muted); letter-spacing: 1px; text-transform: uppercase; margin-bottom: 10px; }
+  .card-value { font-size: 28px; font-weight: 800; letter-spacing: -1px; line-height: 1; margin-bottom: 6px; }
+  .card-sub { font-size: 12px; color: var(--muted); font-family: var(--mono); }
+  .card-icon { position: absolute; top: 18px; right: 18px; font-size: 20px; opacity: 0.3; }
+
+  .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; margin-bottom: 24px; }
+  @media(max-width:900px) { .grid2 { grid-template-columns: 1fr; } }
+
+  .box { background: var(--surface); border: 1px solid var(--border); border-radius: 14px; padding: 22px; }
+  .box-title {
+    font-size: 13px; font-weight: 700; letter-spacing: 0.5px; margin-bottom: 18px;
+    display: flex; align-items: center; gap: 8px; color: var(--text); text-transform: uppercase;
+  }
+  .box-title .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--orange); box-shadow: 0 0 6px var(--orange); }
+
+  table { width: 100%; border-collapse: collapse; }
+  th { text-align: left; font-size: 10px; font-family: var(--mono); color: var(--muted); text-transform: uppercase; letter-spacing: 1px; padding: 0 10px 12px 10px; border-bottom: 1px solid var(--border); }
+  td { padding: 12px 10px; font-size: 13px; border-bottom: 1px solid rgba(255,255,255,0.04); vertical-align: middle; }
+  tr:last-child td { border-bottom: none; }
+  tr:hover td { background: rgba(255,255,255,0.02); }
+
+  .badge {
+    display: inline-flex; align-items: center; gap: 4px;
+    padding: 3px 9px; border-radius: 20px; font-size: 11px; font-weight: 600; font-family: var(--mono);
+  }
+  .badge.green { background: rgba(0,229,160,0.12); color: var(--green); }
+  .badge.orange { background: rgba(255,107,53,0.12); color: var(--orange); }
+  .badge.blue { background: rgba(79,172,254,0.12); color: var(--blue); }
+  .badge.red { background: rgba(255,71,87,0.12); color: var(--red); }
+  .badge.yellow { background: rgba(255,211,42,0.12); color: var(--yellow); }
+  .badge.muted { background: rgba(112,112,160,0.12); color: var(--muted); }
+
+  .chart-wrap { position: relative; height: 220px; }
+
+  .product-row { display: flex; align-items: center; gap: 14px; padding: 13px 0; border-bottom: 1px solid rgba(255,255,255,0.04); }
+  .product-row:last-child { border-bottom: none; }
+  .product-emoji { width: 40px; height: 40px; background: var(--surface2); border-radius: 10px; display: flex; align-items: center; justify-content: center; font-size: 18px; flex-shrink: 0; }
+  .product-name { font-size: 13px; font-weight: 600; }
+  .product-meta { font-size: 11px; color: var(--muted); font-family: var(--mono); margin-top: 2px; }
+  .product-stats { margin-left: auto; text-align: right; flex-shrink: 0; }
+  .product-price { font-size: 14px; font-weight: 700; color: var(--green); }
+  .product-cost { font-size: 11px; color: var(--muted); font-family: var(--mono); margin-top: 1px; }
+
+  .progress-wrap { margin-bottom: 14px; }
+  .progress-label { display: flex; justify-content: space-between; font-size: 12px; margin-bottom: 6px; }
+  .progress-label span:first-child { font-weight: 600; }
+  .progress-label span:last-child { font-family: var(--mono); color: var(--muted); }
+  .progress-bar { height: 6px; background: var(--surface2); border-radius: 3px; overflow: hidden; }
+  .progress-fill { height: 100%; border-radius: 3px; }
+
+  .custo-row { display: flex; align-items: center; justify-content: space-between; padding: 11px 0; border-bottom: 1px solid rgba(255,255,255,0.04); }
+  .custo-row:last-child { border-bottom: none; }
+  .custo-left { display: flex; align-items: center; gap: 10px; }
+  .custo-dot { width: 10px; height: 10px; border-radius: 50%; flex-shrink: 0; }
+  .custo-name { font-size: 13px; font-weight: 600; }
+  .custo-date { font-size: 11px; color: var(--muted); font-family: var(--mono); }
+  .custo-valor { font-size: 14px; font-weight: 700; }
+
+  .modal-overlay { display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.7); z-index: 100; align-items: center; justify-content: center; backdrop-filter: blur(4px); }
+  .modal-overlay.open { display: flex; }
+  .modal { background: var(--surface); border: 1px solid var(--border); border-radius: 16px; padding: 28px; width: 500px; max-width: 95vw; max-height: 90vh; overflow-y: auto; }
+  .modal-title { font-size: 16px; font-weight: 800; margin-bottom: 22px; display: flex; justify-content: space-between; align-items: center; }
+  .modal-close { background: var(--surface2); border: none; color: var(--muted); cursor: pointer; width: 28px; height: 28px; border-radius: 6px; font-size: 16px; display: flex; align-items: center; justify-content: center; }
+
+  .form-row { margin-bottom: 14px; }
+  label { display: block; font-size: 11px; font-family: var(--mono); color: var(--muted); text-transform: uppercase; letter-spacing: 1px; margin-bottom: 6px; }
+  input, select, textarea { width: 100%; background: var(--surface2); border: 1px solid var(--border); border-radius: 8px; color: var(--text); font-family: var(--font); font-size: 13px; padding: 10px 12px; outline: none; transition: border-color 0.2s; }
+  input:focus, select:focus, textarea:focus { border-color: var(--orange); }
+  select option { background: var(--surface2); }
+  textarea { resize: vertical; min-height: 70px; }
+  .form-row2 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+
+  .btn { display: inline-flex; align-items: center; gap: 6px; padding: 10px 20px; border-radius: 8px; font-size: 13px; font-weight: 700; font-family: var(--font); cursor: pointer; transition: all 0.2s; border: none; }
+  .btn-primary { background: var(--orange); color: white; box-shadow: 0 0 16px rgba(255,107,53,0.3); }
+  .btn-primary:hover { background: var(--orange2); transform: translateY(-1px); }
+  .btn-primary:disabled { opacity: 0.5; cursor: not-allowed; transform: none; }
+  .btn-ghost { background: var(--surface2); color: var(--text); border: 1px solid var(--border); }
+  .btn-ghost:hover { border-color: var(--orange); color: var(--orange); }
+  .btn-danger { background: rgba(255,71,87,0.1); color: var(--red); border: 1px solid rgba(255,71,87,0.3); }
+  .btn-danger:hover { background: rgba(255,71,87,0.2); }
+  .form-actions { display: flex; gap: 10px; justify-content: flex-end; margin-top: 22px; }
+
+  .add-btn { display: flex; align-items: center; gap: 6px; background: rgba(255,107,53,0.1); color: var(--orange); border: 1px dashed rgba(255,107,53,0.3); border-radius: 10px; padding: 10px 16px; font-size: 13px; font-weight: 600; cursor: pointer; transition: all 0.2s; width: 100%; justify-content: center; font-family: var(--font); margin-top: 14px; }
+  .add-btn:hover { background: rgba(255,107,53,0.2); border-color: var(--orange); }
+
+  .section-header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 20px; }
+  .section-title { font-size: 14px; font-weight: 700; letter-spacing: 0.5px; text-transform: uppercase; display: flex; align-items: center; gap: 8px; }
+  .count-badge { background: var(--surface2); border: 1px solid var(--border); border-radius: 20px; font-size: 11px; font-family: var(--mono); padding: 2px 8px; color: var(--muted); }
+
+  .value-green { color: var(--green); font-weight: 700; }
+  .value-red { color: var(--red); font-weight: 700; }
+  .value-orange { color: var(--orange); font-weight: 700; }
+
+  .pill-row { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 6px; }
+
+  .delete-row-btn { background: none; border: none; color: var(--muted); cursor: pointer; font-size: 14px; padding: 4px; border-radius: 4px; transition: color 0.2s; }
+  .delete-row-btn:hover { color: var(--red); }
+
+  ::-webkit-scrollbar { width: 5px; }
+  ::-webkit-scrollbar-track { background: var(--surface); }
+  ::-webkit-scrollbar-thumb { background: var(--border); border-radius: 3px; }
+</style>
+</head>
+<body>
+
+<!-- LOADER -->
+<div id="loader">
+  <div class="loader-icon">🛍️</div>
+  <div class="loader-text">Conectando ao Google Sheets...</div>
+  <div class="loader-bar"><div class="loader-fill"></div></div>
+</div>
+
+<!-- TOAST -->
+<div id="toast"></div>
+
+<div class="wrapper">
+  <header>
+    <div class="logo">
+      <div class="logo-icon">🛍️</div>
+      <div>
+        <h1>Operação Shopee</h1>
+        <span>HUB DE GESTÃO — TEMPO REAL</span>
+      </div>
+    </div>
+    <div class="header-right">
+      <div class="date-badge" id="dateBadge">—</div>
+      <button class="sync-btn" onclick="syncAll()">
+        <span id="sync-icon">🔄</span> Sincronizar
+      </button>
+    </div>
+  </header>
+
+  <div class="tabs">
+    <button class="tab active" onclick="showTab('visao', this)">📊 Visão Geral</button>
+    <button class="tab" onclick="showTab('pedidos', this)">📦 Pedidos</button>
+    <button class="tab" onclick="showTab('produtos', this)">🏷️ Produtos</button>
+    <button class="tab" onclick="showTab('custos', this)">💸 Custos</button>
+    <button class="tab" onclick="showTab('fornecedor', this)">🏭 Fornecedor</button>
+  </div>
+
+  <!-- VISÃO GERAL -->
+  <div class="panel active" id="tab-visao">
+    <div class="cards">
+      <div class="card orange"><div class="card-icon">💰</div><div class="card-label">RECEITA TOTAL</div><div class="card-value" id="kpi-receita">—</div><div class="card-sub" id="kpi-receita-sub">—</div></div>
+      <div class="card green"><div class="card-icon">📈</div><div class="card-label">LUCRO LÍQUIDO</div><div class="card-value" id="kpi-lucro">—</div><div class="card-sub" id="kpi-lucro-sub">—</div></div>
+      <div class="card blue"><div class="card-icon">📦</div><div class="card-label">PEDIDOS</div><div class="card-value" id="kpi-pedidos">—</div><div class="card-sub" id="kpi-pedidos-sub">—</div></div>
+      <div class="card red"><div class="card-icon">💸</div><div class="card-label">CUSTOS TOTAIS</div><div class="card-value" id="kpi-custos">—</div><div class="card-sub">investido</div></div>
+      <div class="card yellow"><div class="card-icon">🏷️</div><div class="card-label">PRODUTOS ATIVOS</div><div class="card-value" id="kpi-produtos">—</div><div class="card-sub" id="kpi-estoque">—</div></div>
+    </div>
+    <div class="grid2">
+      <div class="box"><div class="box-title"><span class="dot"></span>Vendas por Produto</div><div class="chart-wrap"><canvas id="chartProdutos"></canvas></div></div>
+      <div class="box"><div class="box-title"><span class="dot"></span>Distribuição de Custos</div><div class="chart-wrap"><canvas id="chartCustos"></canvas></div></div>
+    </div>
+    <div class="grid2">
+      <div class="box"><div class="box-title"><span class="dot"></span>Lucro por Pedido</div><div class="chart-wrap"><canvas id="chartLucro"></canvas></div></div>
+      <div class="box"><div class="box-title"><span class="dot"></span>Estoque Atual</div><div id="estoque-bars"></div></div>
+    </div>
+  </div>
+
+  <!-- PEDIDOS -->
+  <div class="panel" id="tab-pedidos">
+    <div class="section-header">
+      <div class="section-title">📦 Pedidos <span class="count-badge" id="pedidos-count">0</span></div>
+      <button class="btn btn-primary" onclick="openModal('modal-pedido')">+ Novo Pedido</button>
+    </div>
+    <div class="box" style="overflow-x:auto">
+      <table id="tabela-pedidos">
+        <thead><tr>
+          <th>Produto</th><th>Cliente</th><th>Data</th><th>Valor</th>
+          <th>Taxas</th><th>Custo</th><th>Lucro</th><th>Status</th><th></th>
+        </tr></thead>
+        <tbody id="pedidos-body"></tbody>
+      </table>
+    </div>
+  </div>
+
+  <!-- PRODUTOS -->
+  <div class="panel" id="tab-produtos">
+    <div class="section-header">
+      <div class="section-title">🏷️ Produtos <span class="count-badge" id="produtos-count">0</span></div>
+      <button class="btn btn-primary" onclick="openModal('modal-produto')">+ Novo Produto</button>
+    </div>
+    <div class="box" id="produtos-list"></div>
+  </div>
+
+  <!-- CUSTOS -->
+  <div class="panel" id="tab-custos">
+    <div class="section-header">
+      <div class="section-title">💸 Custos <span class="count-badge" id="custos-count">0</span></div>
+      <button class="btn btn-primary" onclick="openModal('modal-custo')">+ Novo Custo</button>
+    </div>
+    <div class="grid2">
+      <div class="box"><div class="box-title"><span class="dot"></span>Lançamentos</div><div id="custos-list"></div></div>
+      <div class="box"><div class="box-title"><span class="dot"></span>Por Categoria</div><div class="chart-wrap" style="height:250px"><canvas id="chartCustosDetalhe"></canvas></div></div>
+    </div>
+  </div>
+
+  <!-- FORNECEDOR -->
+  <div class="panel" id="tab-fornecedor">
+    <div class="section-header">
+      <div class="section-title">🏭 Fornecedores</div>
+      <button class="btn btn-primary" onclick="openModal('modal-fornecedor')">+ Novo Fornecedor</button>
+    </div>
+    <div id="fornecedores-list"></div>
+  </div>
+</div>
+
+<!-- MODALS -->
+<div class="modal-overlay" id="modal-pedido">
+  <div class="modal">
+    <div class="modal-title">📦 Registrar Pedido <button class="modal-close" onclick="closeModal('modal-pedido')">✕</button></div>
+    <div class="form-row"><label>Produto</label><select id="f-pedido-produto"></select></div>
+    <div class="form-row2">
+      <div class="form-row"><label>Cliente</label><input type="text" id="f-pedido-cliente" placeholder="Nome do cliente"></div>
+      <div class="form-row"><label>Data</label><input type="date" id="f-pedido-data"></div>
+    </div>
+    <div class="form-row2">
+      <div class="form-row"><label>Valor Produto (R$)</label><input type="number" id="f-pedido-valor" step="0.01"></div>
+      <div class="form-row"><label>Taxas Shopee (R$)</label><input type="number" id="f-pedido-taxas" step="0.01"></div>
+    </div>
+    <div class="form-row2">
+      <div class="form-row"><label>Custo (R$)</label><input type="number" id="f-pedido-custo" step="0.01"></div>
+      <div class="form-row"><label>Quantidade</label><input type="number" id="f-pedido-qtd" value="1" min="1"></div>
+    </div>
+    <div class="form-row"><label>Status</label>
+      <select id="f-pedido-status">
+        <option>Concluído</option><option>Entregue</option><option>Em trânsito</option><option>Cancelado</option><option>Aguardando</option>
+      </select>
+    </div>
+    <div class="form-actions">
+      <button class="btn btn-ghost" onclick="closeModal('modal-pedido')">Cancelar</button>
+      <button class="btn btn-primary" id="btn-salvar-pedido" onclick="salvarPedido()">💾 Salvar</button>
+    </div>
+  </div>
+</div>
+
+<div class="modal-overlay" id="modal-produto">
+  <div class="modal">
+    <div class="modal-title">🏷️ Cadastrar Produto <button class="modal-close" onclick="closeModal('modal-produto')">✕</button></div>
+    <div class="form-row"><label>Nome do Produto</label><input type="text" id="f-prod-nome"></div>
+    <div class="form-row2">
+      <div class="form-row"><label>Preço de Venda (R$)</label><input type="number" id="f-prod-preco" step="0.01"></div>
+      <div class="form-row"><label>Custo (R$)</label><input type="number" id="f-prod-custo" step="0.01"></div>
+    </div>
+    <div class="form-row2">
+      <div class="form-row"><label>Estoque</label><input type="number" id="f-prod-estoque" min="0"></div>
+      <div class="form-row"><label>SKU</label><input type="text" id="f-prod-sku"></div>
+    </div>
+    <div class="form-row"><label>Fornecedor</label><input type="text" id="f-prod-fornecedor" value="ZOEMEX"></div>
+    <div class="form-row"><label>Link Shopee</label><input type="text" id="f-prod-link"></div>
+    <div class="form-row"><label>Status</label>
+      <select id="f-prod-status"><option>Ativo</option><option>Inativo</option><option>Pausado</option></select>
+    </div>
+    <div class="form-actions">
+      <button class="btn btn-ghost" onclick="closeModal('modal-produto')">Cancelar</button>
+      <button class="btn btn-primary" id="btn-salvar-produto" onclick="salvarProduto()">💾 Salvar</button>
+    </div>
+  </div>
+</div>
+
+<div class="modal-overlay" id="modal-custo">
+  <div class="modal">
+    <div class="modal-title">💸 Lançar Custo <button class="modal-close" onclick="closeModal('modal-custo')">✕</button></div>
+    <div class="form-row"><label>Descrição</label><input type="text" id="f-custo-nome"></div>
+    <div class="form-row2">
+      <div class="form-row"><label>Valor (R$)</label><input type="number" id="f-custo-valor" step="0.01"></div>
+      <div class="form-row"><label>Data</label><input type="date" id="f-custo-data"></div>
+    </div>
+    <div class="form-row2">
+      <div class="form-row"><label>Tipo</label>
+        <select id="f-custo-tipo"><option>Produto (CMV)</option><option>Embalagem</option><option>Anúncios</option><option>Taxas</option><option>Frete</option><option>Outros</option></select>
+      </div>
+      <div class="form-row"><label>Pagamento</label>
+        <select id="f-custo-pgto"><option>PIX</option><option>Cartão</option><option>Boleto</option><option>Dinheiro</option></select>
+      </div>
+    </div>
+    <div class="form-row"><label>Status</label>
+      <select id="f-custo-status"><option>Pago</option><option>Pendente</option><option>Agendado</option></select>
+    </div>
+    <div class="form-actions">
+      <button class="btn btn-ghost" onclick="closeModal('modal-custo')">Cancelar</button>
+      <button class="btn btn-primary" id="btn-salvar-custo" onclick="salvarCusto()">💾 Salvar</button>
+    </div>
+  </div>
+</div>
+
+<div class="modal-overlay" id="modal-fornecedor">
+  <div class="modal">
+    <div class="modal-title">🏭 Cadastrar Fornecedor <button class="modal-close" onclick="closeModal('modal-fornecedor')">✕</button></div>
+    <div class="form-row"><label>Nome</label><input type="text" id="f-forn-nome"></div>
+    <div class="form-row"><label>Site / Link</label><input type="text" id="f-forn-link"></div>
+    <div class="form-row"><label>Contato</label><input type="text" id="f-forn-contato"></div>
+    <div class="form-row"><label>Prazo de Entrega</label><input type="text" id="f-forn-prazo"></div>
+    <div class="form-row"><label>Notas</label><textarea id="f-forn-notas"></textarea></div>
+    <div class="form-actions">
+      <button class="btn btn-ghost" onclick="closeModal('modal-fornecedor')">Cancelar</button>
+      <button class="btn btn-primary" id="btn-salvar-fornecedor" onclick="salvarFornecedor()">💾 Salvar</button>
+    </div>
+  </div>
+</div>
+
+<script>
+const API = 'https://script.google.com/macros/s/AKfycbzWg4UNKqpS_zDP4aJXzx9zAk39g-aEU6Rc8vOasnnxTC1UQRkhZgiiGD_ZLGBcpoN7/exec';
+
+let state = { pedidos: [], produtos: [], custos: [], fornecedores: [] };
+let charts = {};
+
+// ========================
+// API
+// ========================
+async function apiGet(sheet) {
+  const res = await fetch(`${API}?action=read&sheet=${sheet}`);
+  const json = await res.json();
+  return json.ok ? json.data : [];
+}
+
+async function apiPost(body) {
+  const res = await fetch(API, {
+    method: 'POST',
+    body: JSON.stringify(body)
+  });
+  const json = await res.json();
+  return json.ok;
+}
+
+// ========================
+// SYNC
+// ========================
+async function syncAll() {
+  const icon = document.getElementById('sync-icon');
+  icon.classList.add('spinning');
+  try {
+    const [pedidos, produtos, custos, fornecedores] = await Promise.all([
+      apiGet('Pedidos'), apiGet('Produtos'), apiGet('Custos'), apiGet('Fornecedores')
+    ]);
+
+    state.pedidos = pedidos.map(p => ({
+      ...p,
+      Valor: parseFloat(String(p.Valor).replace(',','.')) || 0,
+      Taxas: parseFloat(String(p.Taxas).replace(',','.')) || 0,
+      Custo: parseFloat(String(p.Custo).replace(',','.')) || 0,
+      Lucro: parseFloat(String(p.Lucro).replace(',','.')) || 0,
+      Qtd: parseInt(p.Qtd) || 1
+    }));
+
+    state.produtos = produtos.map(p => ({
+      ...p,
+      Preco: parseFloat(String(p.Preco).replace(',','.')) || 0,
+      Custo: parseFloat(String(p.Custo).replace(',','.')) || 0,
+      Estoque: parseInt(p.Estoque) || 0,
+      EstoqueInicial: parseInt(p.EstoqueInicial) || parseInt(p.Estoque) || 0,
+      Vendido: parseInt(p.Vendido) || 0
+    }));
+
+    state.custos = custos.map(c => ({
+      ...c,
+      Valor: parseFloat(String(c.Valor).replace(',','.')) || 0
+    }));
+
+    state.fornecedores = fornecedores;
+
+    renderAll();
+    toast('✅ Dados sincronizados!', 'ok');
+  } catch(e) {
+    toast('❌ Erro ao sincronizar: ' + e.message, 'err');
+  }
+  icon.classList.remove('spinning');
+}
+
+// ========================
+// RENDER
+// ========================
+function fmtBRL(v) {
+  return Number(v).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+}
+
+const statusColors = {
+  "Concluído":"green","Entregue":"blue","Em trânsito":"orange",
+  "Cancelado":"red","Aguardando":"muted","Pago":"green",
+  "Pendente":"yellow","Agendado":"blue","Ativo":"green","Inativo":"red","Pausado":"yellow"
+};
+
+const tipoColors = {
+  "Produto (CMV)":"#4facfe","Embalagem":"#00e5a0","Anúncios":"#ff6b35",
+  "Taxas":"#ffd32a","Frete":"#a29bfe","Outros":"#7070a0"
+};
+
+function renderAll() {
+  renderKPIs();
+  renderPedidos();
+  renderProdutos();
+  renderCustos();
+  renderFornecedores();
+  renderCharts();
+  populatePedidoSelect();
+  document.getElementById('dateBadge').textContent = new Date().toLocaleDateString('pt-BR', { weekday:'short', day:'2-digit', month:'short', year:'numeric' });
+}
+
+function renderKPIs() {
+  const receita = state.pedidos.reduce((s,p) => s + p.Valor, 0);
+  const lucro   = state.pedidos.reduce((s,p) => s + p.Lucro, 0);
+  const custos  = state.custos.reduce((s,c) => s + c.Valor, 0);
+  const margem  = receita > 0 ? ((lucro/receita)*100).toFixed(1) : 0;
+  const estoque = state.produtos.reduce((s,p) => s + p.Estoque, 0);
+  const conc    = state.pedidos.filter(p => p.Status==='Concluído'||p.Status==='Entregue').length;
+
+  document.getElementById('kpi-receita').textContent    = fmtBRL(receita);
+  document.getElementById('kpi-receita-sub').textContent = `${state.pedidos.length} pedidos`;
+  document.getElementById('kpi-lucro').textContent      = fmtBRL(lucro);
+  document.getElementById('kpi-lucro-sub').textContent  = `${margem}% margem`;
+  document.getElementById('kpi-pedidos').textContent    = state.pedidos.length;
+  document.getElementById('kpi-pedidos-sub').textContent = `${conc} concluídos`;
+  document.getElementById('kpi-custos').textContent     = fmtBRL(custos);
+  document.getElementById('kpi-produtos').textContent   = state.produtos.filter(p=>p.Status==='Ativo').length;
+  document.getElementById('kpi-estoque').textContent    = `${estoque} unidades`;
+}
+
+function renderPedidos() {
+  document.getElementById('pedidos-count').textContent = state.pedidos.length;
+  document.getElementById('pedidos-body').innerHTML = state.pedidos.map((p,i) => `
+    <tr>
+      <td style="max-width:160px;font-weight:600;font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${p.Produto}</td>
+      <td style="font-size:12px;color:var(--muted)">${p.Cliente}</td>
+      <td><span style="font-family:var(--mono);font-size:11px">${p.Data}</span></td>
+      <td class="value-orange">${fmtBRL(p.Valor)}</td>
+      <td class="value-red" style="font-size:12px">${p.Taxas ? fmtBRL(p.Taxas) : '—'}</td>
+      <td style="font-size:12px;color:var(--muted)">${p.Custo ? fmtBRL(p.Custo) : '—'}</td>
+      <td class="${p.Lucro>=0?'value-green':'value-red'}">${fmtBRL(p.Lucro)}</td>
+      <td><span class="badge ${statusColors[p.Status]||'muted'}">${p.Status}</span></td>
+      <td><button class="delete-row-btn" onclick="deletarLinha('Pedidos',${i})" title="Excluir">🗑️</button></td>
+    </tr>
+  `).join('');
+}
+
+function renderProdutos() {
+  document.getElementById('produtos-count').textContent = state.produtos.length;
+  document.getElementById('produtos-list').innerHTML = state.produtos.map((p,i) => {
+    const emoji = (p.Nome||'').toLowerCase().includes('watch')||(p.Nome||'').toLowerCase().includes('rel') ? '⌚' : '🎧';
+    const margem = p.Preco > 0 ? (((p.Preco-p.Custo)/p.Preco)*100).toFixed(0) : 0;
+    return `
+      <div class="product-row">
+        <div class="product-emoji">${p.Emoji||emoji}</div>
+        <div style="min-width:0">
+          <div class="product-name">${(p.Nome||'').substring(0,52)}${(p.Nome||'').length>52?'...':''}</div>
+          <div class="product-meta">Fornecedor: ${p.Fornecedor||'—'} · Estoque: ${p.Estoque} · Vendidos: ${p.Vendido||0}</div>
+          <div class="pill-row">
+            <span class="badge ${statusColors[p.Status]||'muted'}">${p.Status}</span>
+            <span class="badge blue">Margem ${margem}%</span>
+          </div>
+        </div>
+        <div class="product-stats">
+          <div class="product-price">${fmtBRL(p.Preco)}</div>
+          <div class="product-cost">custo ${fmtBRL(p.Custo)}</div>
+          <button class="delete-row-btn" onclick="deletarLinha('Produtos',${i})" style="margin-top:6px" title="Excluir">🗑️</button>
+        </div>
+      </div>`;
+  }).join('') + `<button class="add-btn" onclick="openModal('modal-produto')">+ Cadastrar Produto</button>`;
+}
+
+function renderCustos() {
+  document.getElementById('custos-count').textContent = state.custos.length;
+  document.getElementById('custos-list').innerHTML = state.custos.map((c,i) => `
+    <div class="custo-row">
+      <div class="custo-left">
+        <div class="custo-dot" style="background:${tipoColors[c.Tipo]||'#7070a0'}"></div>
+        <div>
+          <div class="custo-name">${c.Nome}</div>
+          <div class="custo-date">${c.Data} · ${c.Tipo} · ${c.Pgto}</div>
+        </div>
+      </div>
+      <div style="text-align:right;display:flex;align-items:center;gap:10px">
+        <div>
+          <div class="custo-valor value-red">${fmtBRL(c.Valor)}</div>
+          <span class="badge ${statusColors[c.Status]||'muted'}" style="font-size:10px">${c.Status}</span>
+        </div>
+        <button class="delete-row-btn" onclick="deletarLinha('Custos',${i})" title="Excluir">🗑️</button>
+      </div>
+    </div>
+  `).join('') + `<button class="add-btn" onclick="openModal('modal-custo')">+ Lançar Custo</button>`;
+}
+
+function renderFornecedores() {
+  document.getElementById('fornecedores-list').innerHTML = state.fornecedores.map((f,i) => `
+    <div class="box" style="margin-bottom:16px">
+      <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:14px">
+        <div style="display:flex;align-items:center;gap:14px">
+          <div style="width:48px;height:48px;background:rgba(255,107,53,0.1);border:1px solid rgba(255,107,53,0.3);border-radius:12px;display:flex;align-items:center;justify-content:center;font-size:22px">🏭</div>
+          <div>
+            <div style="font-size:16px;font-weight:800">${f.Nome}</div>
+            <div style="font-size:12px;color:var(--muted);font-family:var(--mono)">${f.Prazo?'Prazo: '+f.Prazo:''}</div>
+          </div>
+        </div>
+        <button class="delete-row-btn" onclick="deletarLinha('Fornecedores',${i})" title="Excluir">🗑️</button>
+      </div>
+      ${f.Link?`<div style="margin-bottom:8px"><span style="font-size:11px;color:var(--muted)">LINK: </span><a href="${f.Link}" target="_blank" style="color:var(--blue);font-size:12px">${f.Link}</a></div>`:''}
+      ${f.Contato?`<div style="margin-bottom:8px"><span style="font-size:11px;color:var(--muted)">CONTATO: </span><span style="font-size:12px">${f.Contato}</span></div>`:''}
+      ${f.Notas?`<div style="font-size:12px;color:var(--muted);padding:10px;background:var(--surface2);border-radius:8px">${f.Notas}</div>`:''}
+    </div>
+  `).join('') + `<button class="add-btn" onclick="openModal('modal-fornecedor')">+ Cadastrar Fornecedor</button>`;
+}
+
+function renderCharts() {
+  Chart.defaults.color = '#7070a0';
+  Chart.defaults.borderColor = 'rgba(255,255,255,0.06)';
+  Chart.defaults.font.family = 'JetBrains Mono';
+
+  const vendas = state.produtos.map(p => ({ nome: (p.Nome||'').substring(0,18)+'...', qtd: p.Vendido||0 }));
+  if(charts.produtos) charts.produtos.destroy();
+  charts.produtos = new Chart(document.getElementById('chartProdutos'), {
+    type:'bar',
+    data:{ labels: vendas.map(v=>v.nome), datasets:[{ data: vendas.map(v=>v.qtd), backgroundColor:['#ff6b35','#4facfe','#00e5a0','#ffd32a','#a29bfe'], borderRadius:6, borderSkipped:false }] },
+    options:{ responsive:true, maintainAspectRatio:false, plugins:{legend:{display:false}}, scales:{ y:{beginAtZero:true,grid:{color:'rgba(255,255,255,0.04)'},ticks:{font:{size:10}}}, x:{grid:{display:false},ticks:{font:{size:9}}} } }
+  });
+
+  const custosAgrup = {};
+  state.custos.forEach(c => { custosAgrup[c.Tipo] = (custosAgrup[c.Tipo]||0)+c.Valor; });
+  const tipoKeys = Object.keys(custosAgrup);
+
+  if(charts.custos) charts.custos.destroy();
+  charts.custos = new Chart(document.getElementById('chartCustos'), {
+    type:'doughnut',
+    data:{ labels:tipoKeys, datasets:[{ data:tipoKeys.map(k=>custosAgrup[k]), backgroundColor:tipoKeys.map(k=>tipoColors[k]||'#7070a0'), borderWidth:2, borderColor:'#12121a' }] },
+    options:{ responsive:true, maintainAspectRatio:false, plugins:{legend:{position:'right',labels:{font:{size:11},padding:12}}}, cutout:'65%' }
+  });
+
+  if(charts.lucro) charts.lucro.destroy();
+  charts.lucro = new Chart(document.getElementById('chartLucro'), {
+    type:'bar',
+    data:{ labels:state.pedidos.map(p=>(p.Cliente||'').split(' ')[0]), datasets:[{ data:state.pedidos.map(p=>p.Lucro), backgroundColor:state.pedidos.map(p=>p.Lucro>=0?'rgba(0,229,160,0.7)':'rgba(255,71,87,0.7)'), borderRadius:6, borderSkipped:false }] },
+    options:{ responsive:true, maintainAspectRatio:false, plugins:{legend:{display:false}}, scales:{ y:{grid:{color:'rgba(255,255,255,0.04)'},ticks:{font:{size:10},callback:v=>'R$'+v}}, x:{grid:{display:false},ticks:{font:{size:10}}} } }
+  });
+
+  document.getElementById('estoque-bars').innerHTML = state.produtos.map(p => {
+    const pct = p.EstoqueInicial>0 ? Math.round((p.Estoque/p.EstoqueInicial)*100) : 0;
+    const cor = pct>50?'#00e5a0':pct>20?'#ffd32a':'#ff4757';
+    const emoji = (p.Nome||'').toLowerCase().includes('watch')||(p.Nome||'').toLowerCase().includes('rel') ? '⌚' : '🎧';
+    return `<div class="progress-wrap">
+      <div class="progress-label"><span>${p.Emoji||emoji} ${(p.Nome||'').substring(0,28)}...</span><span>${p.Estoque} un (${pct}%)</span></div>
+      <div class="progress-bar"><div class="progress-fill" style="width:${pct}%;background:${cor}"></div></div>
+    </div>`;
+  }).join('');
+
+  const cdCtx = document.getElementById('chartCustosDetalhe');
+  if(cdCtx){
+    if(charts.custosDetalhe) charts.custosDetalhe.destroy();
+    charts.custosDetalhe = new Chart(cdCtx, {
+      type:'pie',
+      data:{ labels:tipoKeys.map(k=>`${k} (${fmtBRL(custosAgrup[k])})`), datasets:[{ data:tipoKeys.map(k=>custosAgrup[k]), backgroundColor:tipoKeys.map(k=>tipoColors[k]||'#7070a0'), borderWidth:2, borderColor:'#12121a' }] },
+      options:{ responsive:true, maintainAspectRatio:false, plugins:{legend:{position:'bottom',labels:{font:{size:10},padding:10}}} }
+    });
+  }
+}
+
+function populatePedidoSelect() {
+  document.getElementById('f-pedido-produto').innerHTML = state.produtos.map(p=>`<option>${p.Nome}</option>`).join('');
+}
+
+// ========================
+// TABS
+// ========================
+function showTab(id, el) {
+  document.querySelectorAll('.panel').forEach(p=>p.classList.remove('active'));
+  document.querySelectorAll('.tab').forEach(t=>t.classList.remove('active'));
+  document.getElementById('tab-'+id).classList.add('active');
+  el.classList.add('active');
+  setTimeout(()=>renderCharts(), 50);
+}
+
+// ========================
+// MODALS
+// ========================
+function openModal(id) {
+  document.getElementById(id).classList.add('open');
+  document.querySelectorAll(`#${id} input[type=date]`).forEach(i=>{ if(!i.value) i.value=new Date().toISOString().split('T')[0]; });
+}
+function closeModal(id) { document.getElementById(id).classList.remove('open'); }
+document.querySelectorAll('.modal-overlay').forEach(o=>{ o.addEventListener('click',e=>{ if(e.target===o) o.classList.remove('open'); }); });
+
+// ========================
+// SAVE
+// ========================
+async function salvarPedido() {
+  const btn = document.getElementById('btn-salvar-pedido');
+  btn.disabled = true; btn.textContent = '⏳ Salvando...';
+  const valor = parseFloat(document.getElementById('f-pedido-valor').value)||0;
+  const taxas = parseFloat(document.getElementById('f-pedido-taxas').value)||0;
+  const custo = parseFloat(document.getElementById('f-pedido-custo').value)||0;
+  const data  = document.getElementById('f-pedido-data').value;
+  const [y,m,d] = data.split('-');
+  const row = {
+    Produto: document.getElementById('f-pedido-produto').value,
+    Cliente: document.getElementById('f-pedido-cliente').value,
+    Data: `${d}/${m}/${y}`,
+    Valor: valor, Taxas: taxas, Custo: custo,
+    Lucro: valor-taxas-custo,
+    Qtd: parseInt(document.getElementById('f-pedido-qtd').value)||1,
+    Status: document.getElementById('f-pedido-status').value
+  };
+  const ok = await apiPost({ action:'append', sheet:'Pedidos', row });
+  if(ok){ toast('✅ Pedido salvo!','ok'); closeModal('modal-pedido'); await syncAll(); }
+  else toast('❌ Erro ao salvar pedido','err');
+  btn.disabled=false; btn.textContent='💾 Salvar';
+}
+
+async function salvarProduto() {
+  const btn = document.getElementById('btn-salvar-produto');
+  btn.disabled=true; btn.textContent='⏳ Salvando...';
+  const nome = document.getElementById('f-prod-nome').value;
+  const estoque = parseInt(document.getElementById('f-prod-estoque').value)||0;
+  const emoji = nome.toLowerCase().includes('watch')||nome.toLowerCase().includes('rel') ? '⌚' : '🎧';
+  const row = {
+    Nome: nome, Emoji: emoji,
+    Preco: parseFloat(document.getElementById('f-prod-preco').value)||0,
+    Custo: parseFloat(document.getElementById('f-prod-custo').value)||0,
+    Estoque: estoque, EstoqueInicial: estoque,
+    Fornecedor: document.getElementById('f-prod-fornecedor').value,
+    SKU: document.getElementById('f-prod-sku').value,
+    Status: document.getElementById('f-prod-status').value,
+    Vendido: 0,
+    Link: document.getElementById('f-prod-link').value
+  };
+  const ok = await apiPost({ action:'append', sheet:'Produtos', row });
+  if(ok){ toast('✅ Produto salvo!','ok'); closeModal('modal-produto'); await syncAll(); }
+  else toast('❌ Erro ao salvar produto','err');
+  btn.disabled=false; btn.textContent='💾 Salvar';
+}
+
+async function salvarCusto() {
+  const btn = document.getElementById('btn-salvar-custo');
+  btn.disabled=true; btn.textContent='⏳ Salvando...';
+  const data = document.getElementById('f-custo-data').value;
+  const [y,m,d] = data.split('-');
+  const row = {
+    Nome: document.getElementById('f-custo-nome').value,
+    Data: `${d}/${m}/${y}`,
+    Pgto: document.getElementById('f-custo-pgto').value,
+    Status: document.getElementById('f-custo-status').value,
+    Tipo: document.getElementById('f-custo-tipo').value,
+    Valor: parseFloat(document.getElementById('f-custo-valor').value)||0
+  };
+  const ok = await apiPost({ action:'append', sheet:'Custos', row });
+  if(ok){ toast('✅ Custo salvo!','ok'); closeModal('modal-custo'); await syncAll(); }
+  else toast('❌ Erro ao salvar custo','err');
+  btn.disabled=false; btn.textContent='💾 Salvar';
+}
+
+async function salvarFornecedor() {
+  const btn = document.getElementById('btn-salvar-fornecedor');
+  btn.disabled=true; btn.textContent='⏳ Salvando...';
+  const row = {
+    Nome: document.getElementById('f-forn-nome').value,
+    Link: document.getElementById('f-forn-link').value,
+    Contato: document.getElementById('f-forn-contato').value,
+    Prazo: document.getElementById('f-forn-prazo').value,
+    Notas: document.getElementById('f-forn-notas').value
+  };
+  const ok = await apiPost({ action:'append', sheet:'Fornecedores', row });
+  if(ok){ toast('✅ Fornecedor salvo!','ok'); closeModal('modal-fornecedor'); await syncAll(); }
+  else toast('❌ Erro ao salvar fornecedor','err');
+  btn.disabled=false; btn.textContent='💾 Salvar';
+}
+
+async function deletarLinha(sheet, index) {
+  if(!confirm('Deseja excluir este registro?')) return;
+  const ok = await apiPost({ action:'delete', sheet, index });
+  if(ok){ toast('🗑️ Excluído!','ok'); await syncAll(); }
+  else toast('❌ Erro ao excluir','err');
+}
+
+// ========================
+// TOAST
+// ========================
+function toast(msg, type='ok') {
+  const el = document.getElementById('toast');
+  el.textContent = msg;
+  el.className = `show ${type}`;
+  setTimeout(()=>el.className='', 3000);
+}
+
+// ========================
+// INIT
+// ========================
+document.getElementById('dateBadge').textContent = new Date().toLocaleDateString('pt-BR',{weekday:'short',day:'2-digit',month:'short',year:'numeric'});
+
+syncAll().finally(()=>{
+  document.getElementById('loader').style.display='none';
+});
+</script>
+</body>
+</html>
